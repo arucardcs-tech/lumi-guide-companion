@@ -38,7 +38,9 @@ KNOWN LIMITS
 - Zeny values are NPC sale estimates.
 - No 4th job or story quest guidance yet.
 
-Baseline starts at v0.12.0; previous versions were deleted and will undergo changes for the lumi classic window model.
+
+*Baseline starts at v0.12.0; previous versions were deleted and will undergo changes for the lumi classic window model.*
+
 
 LICENSE
 GPL-3.0, open source. See NOTICE.md for data sources. Written with Claude.
