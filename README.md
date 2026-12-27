@@ -2,7 +2,6 @@
 Mod for Ragnarok Offline (Renewal)
 
 LUMI GUIDE COMPANION
-Version 0.12.0 (test project)
 
 A standalone in-game guide window for Ragnarok Offline (Renewal).
 It needs no other mod, does not edit or interfere with any, and works alongside them.
