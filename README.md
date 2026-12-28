@@ -24,7 +24,7 @@ REQUIREMENTS
 - No game client files are included.
 
 INSTALL
-1. Download lumi-guide-companion.v0.12.0.zip from Releases (not "Source code").
+1. Download lumi-guide-companion from Releases (not "Source code").
 2. Extract it into %APPDATA%\Ragnarok Offline\state\mods
 3. Apply & restart server, then reopen the game.
 
