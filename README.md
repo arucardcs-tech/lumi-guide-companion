@@ -1,5 +1,5 @@
 # lumi-guide-companion
-Mod for Ragnarok Offline (Renewal)
+Mod for Ragnarok Offline (Renewal) - Written with Claude
 
 LUMI GUIDE COMPANION
 
