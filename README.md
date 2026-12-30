@@ -41,29 +41,42 @@ KNOWN LIMITS
 
 *Baseline starts at v0.12.0; previous versions were deleted and will undergo changes for the lumi classic window model.*
 
-Job Quests
+#Job Quests
+
 <img width="777" height="867" alt="image" src="https://github.com/user-attachments/assets/bb4ace61-2298-4527-9083-417fe11895fd" />
 
-Story quests
+
+#Story quests
+
 <img width="778" height="870" alt="image" src="https://github.com/user-attachments/assets/06b51711-eaf8-4543-a918-6981c60e0bf2" />
 
-Gear Path
+
+#Gear Path
+
 <img width="839" height="946" alt="image" src="https://github.com/user-attachments/assets/4ea9ca04-1ec1-44bf-8962-873b1884da7a" />
 
-Leveling Helper
+
+#Leveling Helper
+
 <img width="843" height="944" alt="image" src="https://github.com/user-attachments/assets/d8d1f97b-f39b-4b12-942f-a4cd54a70ba5" />
 
-Zeny profit database
+
+#Zeny profit database
+
 <img width="843" height="946" alt="image" src="https://github.com/user-attachments/assets/c0aa7cad-5776-4a3b-8a92-8475179bcbf1" />
 
-NPC Shop database
+
+#NPC Shop database
+
 <img width="841" height="941" alt="image" src="https://github.com/user-attachments/assets/b74bc1f6-9ab8-4520-a422-bef913fbf751" />
 
-Cards database 
+
+#Cards database 
+
 <img width="841" height="951" alt="image" src="https://github.com/user-attachments/assets/92bb57b8-cd4b-4b9d-b45e-e19d916fe214" />
 
 
-And more...
+#And more...
 
 
 
