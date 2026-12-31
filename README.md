@@ -116,14 +116,6 @@ Newer features have had less testing in game. Please report what looks wrong, wi
 
 =============================================================================================================================================================================================================================
 
-Rebuild the data
-git clone https://github.com/Flux159/rathena
-git clone https://github.com/Flux159/roBrowserLegacy
-# optional town-board listings: see NOTICE.md
-pip install pyyaml
-python tools/build.py
-
-Check out the commits listed in the app's config/VENDOR_PINS. The RATHENA, ROBROWSER and WSE environment variables set the folder locations. client/data.js, npc/, db/ and System/ are generated; the rest is written by hand.
 
 Version history
 
