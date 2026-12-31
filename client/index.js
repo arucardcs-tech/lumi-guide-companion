@@ -1,5 +1,10 @@
 // Guide Companion: the Lumi button and her window. Hand-written.
 import { createHub } from './hub.js';
+import { createRoute } from './route.js';
+import { createHotkey } from './hotkey.js';
+import { createMusic } from './music.js';
+import { PLACELIST } from './data.js';
+import { pixelTitle } from './look.js';
 
 export default function init(parameters, api) {
     if (api?.version !== 1) throw new Error('Guide Companion requires client API 1');
@@ -11,14 +16,33 @@ export default function init(parameters, api) {
         document.body.appendChild(note);
         setTimeout(() => note.remove(), 4500);
     };
-    const hub = createHub(api, toast);
+    const route = createRoute(api, toast);
+    let hub = null;
+    const hotkey = createHotkey(api, toast, () => hub.toggle());
+    const music = createMusic(api, toast);
+    hub = createHub(api, toast, route, hotkey, music);
+
+    // A Lumi link clicked in the client's own quest window also starts Lumi's minimap mark.
+    const places = new Map(Object.entries(PLACELIST).map(([base, [m, x, y]]) => [`${m},${x},${y}`, Number(base)]));
+    const hooked = new Set();
+    const onLink = event => {
+        const link = event.target.closest?.('.navi-link');
+        const base = link && places.get(String(link.dataset.naviInfo).split(',').slice(0, 3).join(','));
+        if (base) route.guide(base);
+    };
+    api.on('ui:append', component => {
+        if (!/quest/i.test(component.name) || hooked.has(component.root)) return;
+        component.root.addEventListener('click', onLink, true);
+        hooked.add(component.root);
+    });
 
     const button = document.createElement('div');
-    button.textContent = 'Lumi';
+    button.innerHTML = pixelTitle(14);
     button.title = 'Open Lumi. Drag to move.';
     button.style.cssText = 'position:fixed;z-index:1000;padding:8px 16px;border-radius:20px;background:linear-gradient(#5b8de8,#3a63c8);color:#fff;'
         + 'border:2px solid #fff;font:bold 13px system-ui,sans-serif;cursor:pointer;user-select:none;touch-action:none';
-    let spot = { x: 20, y: 220 };
+    // left edge, halfway down: clear of the default UI's menu icons and the chat box
+    let spot = { x: 20, y: Math.round(innerHeight * 0.46) };
     try { spot = JSON.parse(localStorage.getItem('lumi.button')) || spot; } catch (error) {}
     const place = () => {
         spot.x = Math.max(0, Math.min(spot.x, innerWidth - 60));
@@ -49,6 +73,8 @@ export default function init(parameters, api) {
 
     // @guide, @money and the other commands open the window on their tab.
     api.on('server:event', ({ command, text }) => { if (command === 'lumi') hub.open(text); });
-    api.on('map:enter', () => hub.moved());
-    api.cleanup(() => { removeEventListener('resize', place); button.remove(); });
+    api.on('map:enter', ({ name }) => { hub.moved(name); route.entered(name); music.entered(name); });
+    api.cleanup(() => { removeEventListener('resize', place); button.remove();
+        for (const root of hooked) root.removeEventListener('click', onLink, true);
+    });
 }

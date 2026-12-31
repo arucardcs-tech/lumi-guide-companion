@@ -1,20 +1,18 @@
-## Guide Companion 0.12.0 (pre-release)
+## Lumi Guide Companion 0.19.0 (pre-release)
 
-Lumi is an in-game guide window for Ragnarok Offline (Renewal): job quests and rebirth, leveling, zeny, gear, NPC shops and cards.
-It is standalone: it needs no other mod, does not edit or interfere with any, and works alongside them.
+A standalone in-game guide window for Ragnarok Offline (Renewal). It needs no other mod, does not edit or interfere with any, and works alongside them.
 
-**Renamed:** the mod is now `lumi-guide-companion`. Remove the old `guide-companion` mod first.
-
-**Install:** download the zip below, extract it into your mods folder, then Apply & restart server. Click the **Lumi** button in game.
+**Install:** extract the zip (or add the folder with Mods > Add mod from folder), replacing the old version, then Apply & restart server.
 
 **New**
-- Rebirth (transcendence) guide in Job quests: requirements, your current step and the reborn path. Highlighted from Base 90.
-- NPC shops tab: every shop, what it sells and the price, with search and a current-area filter.
-- Monster sprites and card art from your own game client.
-- Colour switch: Lumi blue or your own UI colours.
+- **Gear path** tab (also `@gear`): the three Eden Group equipment sets at Base 12, 26 and 40, what each gives, your progress, and a tracker for the current step.
+- Your next upgrade is highlighted, with what you are wearing now.
+- The Eden stages at Base 60 and 80 are listed with where to go.
 
-**Changed**
-- Lumi needs no other mod or setting. Optional town bounty boards are listed only if your server has them.
+**Known issue**
+- With a chosen track, some areas (seen in Izlude) play a second, shorter sound that does not loop. Cause not yet known.
 
 **Checked**
-- The server script loads with no other mods; tabs pass in a simulated browser. Pictures, rebirth and shops are not yet tested in game.
+- Server script loads; the tab passes simulated tests. Not yet tested in game.
+
+Earlier changes are in CHANGELOG.md.

@@ -7,6 +7,7 @@ for f in ['usable','equip','etc']:
     for e in body(f'db/re/item_db_{f}.yml'): items[e['Id']]=e
 mobs={e['Id']:e for e in body('db/re/mob_db.yml')}
 aeg={e['AegisName'].lower():i for i,e in items.items()}
+MOBAEG={e['AegisName'].lower():i for i,e in mobs.items()}
 files=[]
 for c in glob.glob(R+'npc/re/scripts_*.conf')+glob.glob(R+'npc/scripts_*.conf'):
     if 'custom' in c or 'test' in c: continue
@@ -19,11 +20,11 @@ for f in set(files):
         p=l.rstrip('\n').split('\t')
         if len(p)<4 or l.startswith('//'): continue
         mp=p[0].split(',')
-        if p[1].startswith('monster'):
+        if p[1].startswith(('monster','boss_monster')):
             try:
-                a=p[3].split(','); mid=int(a[0]); n=int(a[1])
+                a=p[3].split(','); mid=int(a[0]) if a[0].isdigit() else MOBAEG.get(a[0].lower(),0); n=int(a[1])
                 if mid in mobs: spawn[mp[0]][mid]+=n
-            except ValueError: pass
+            except (ValueError, IndexError): pass
         elif p[1]=='shop' and mp[0]!='-':
             for t in p[3].split(',')[1:]:
                 try: i,price=t.split(':')[:2]; i=int(i)
@@ -158,8 +159,8 @@ def branches(body,var):
         blk=brace(body,m.end()-1)
         parts=re.split(r'\bcase\s+(\d+)\s*:',blk)
         for v,br in zip(parts[1::2],parts[2::2]): yield (lambda n,v=int(v): n==v), br
-def stages(path,var):
-    cands=[R+p+path+'.txt' for p in ('npc/re/jobs/','npc/jobs/') if os.path.exists(R+p+path+'.txt')]
+def stages(path,var,first=1):
+    cands=[R+path] if path.endswith('.txt') else [R+p+path+'.txt' for p in ('npc/re/jobs/','npc/jobs/') if os.path.exists(R+p+path+'.txt')]
     f=max(cands,key=lambda c_:len(re.findall(rf'\b{var}\b',open(c_,errors='replace').read())))
     t=re.sub(r'//[^\n]*','',open(f,errors='replace').read())
     t=re.sub(r'"(?:\\.|[^"\\\n])*"',lambda g:g[0] if len(g[0])<3 else '""',t)
@@ -173,7 +174,7 @@ def stages(path,var):
     npcs+=[(*placed[nm_],body_) for nm_,body_ in floating if nm_ in placed]
     sets=[int(v) for v in re.findall(rf'\b{var}\s*(?:=(?!=)|,)\s*(\d+)\s*;',t)]
     out={}
-    for n in range(1,min(max(sets or [0]),200)+1):
+    for n in range(first,min(max(sets or [0]),200)+1):
         good=[];weak=[]
         for mp,x,y,name,body in npcs:
             if mp=='-' or not name: continue
@@ -245,6 +246,14 @@ def hbar(l):
 for v in MOBS.values(): v.append(round(2+4*v[2]/hbar(v[1]),2))   # relative kill time
 
 # ---- jobs
+# iRO class names (irowiki.org/wiki/Classes); the server scripts use other regions' names
+IRO={'professor':'Scholar','whitesmith':'Mastersmith','creator':'Biochemist','clown':'Minstrel','minstrel':'Maestro','genetic':'Geneticist','taekwon':'TaeKwon Kid','stargladiator':'TaeKwon Master','rebellion':'Rebel'}
+for k,n_ in IRO.items():
+    jobs[k]=(n_,*jobs[k][1:]); PAGE[k]=n_.replace(' ','_')
+    REQ[k]=REQ.get(k,'').replace('Clown','Minstrel').replace('Taekwon','TaeKwon Kid')
+for k,v in list(jobs.items()):
+    jobs[k]=(v[0],v[1],v[2],v[3],v[4],v[5].replace('Clown','Minstrel'))
+REQ['soullinker']=REQ['soullinker'].replace('Taekwon','TaeKwon Kid')
 def sources(i):
     out=[]
     if i in shops:
@@ -297,26 +306,124 @@ table=open(os.environ.get('ROBROWSER','roBrowserLegacy')+'/src/DB/Monsters/Monst
 names_={int(i):n for i,n in re.findall(r"^\s*(\d+)\s*:\s*'([^']+)'",table,re.M)}
 SPRITES={i:names_[i] for i in MOBS if i in names_}
 print('sprites',len(SPRITES),'of',len(MOBS))
-SHOPS=[]
+# every NPC that sells for zeny: placed shops, their copies, market shops, and NPCs whose script opens a shop
+goods_of={}; npcs=[]; scripts={}; copies=[]
+for f in sorted(set(files)):
+    t=open(R+f,errors='replace').read()
+    for l in t.split('\n'):
+        p=l.split('\t')
+        if len(p)<3 or l.startswith('//'): continue
+        if p[1] in ('shop','marketshop') and len(p)>3:
+            goods=[]
+            for g in p[3].split(',')[1:]:
+                try: i,price=(int(v) for v in g.split(':')[:2])
+                except ValueError: continue
+                if i in items: goods.append([i,price if price>=0 else items[i].get('Buy',0),TYPE.get(items[i].get('Type','Etc'),0)])
+            goods_of[p[2]]=goods
+            npcs.append((p[0],p[2],p[2]))
+        elif p[1].startswith('duplicate('): copies.append((p[0],p[1][10:p[1].rindex(')')],p[2]))
+    code=re.sub(r'//[^\n]*','',t)
+    for m in re.finditer(r'^([^\t\n]+)\tscript\t([^\t\n]+)\t[^\n]*\n(.*?)^\}',code,re.M|re.S):
+        opens=re.findall(r'\bcallshop\s*\(?\s*"([^"]+)"',m[3])
+        if opens:
+            key=m[2].split('::')[-1] if '::' in m[2] else m[2]
+            scripts[key]=opens; npcs.append((m[1],m[2],key))
+for where,source,name_ in copies:
+    key=source if source in goods_of or source in scripts else None
+    if key: npcs.append((where,name_,key))
+SHOPS=[]; seen_=set()
+for where,name_,key in npcs:
+    a=where.split(',')
+    if a[0]=='-' or len(a)<3: continue
+    who=name_.split('#')[0].split('::')[0].strip()
+    if not who or a[0].startswith(('job','que_')) or re.match(r'izlude_[abcd]',a[0]): continue
+    goods=goods_of.get(key) or [g for n_ in scripts.get(key,[]) for g in goods_of.get(n_,[])]
+    goods=list({g[0]:g for g in goods}.values())
+    x,y=int(a[1]),int(a[2])
+    k=(who,a[0],x,y)
+    if goods and k not in seen_:
+        seen_.add(k); SHOPS.append([who,a[0],x,y,place(a[0]+' shop',a[0],x,y),goods])
+# indoor maps count as part of the town whose doors lead to them
+TOWNS=['prontera','izlude','geffen','payon','morocc','alberta','aldebaran','comodo','yuno','amatsu','gonryun','ayothaya','einbroch','einbech','lighthalzen','rachel','veins','hugel','louyang','niflheim','umbala','xmas','moscovia','brasilis','dewata','malangdo','malaya','eclage','mora','mid_camp','manuk','splendide','dicastes01','jawaii','lutie','harboro1','lasagna']
+AREA={'prt_in':'prontera','prt_church':'prontera','prt_castle':'prontera','izlude_in':'izlude','geffen_in':'geffen','payon_in01':'payon','payon_in02':'payon','payon_in03':'payon','pay_arche':'payon','morocc_in':'morocc','alberta_in':'alberta','aldeba_in':'aldebaran'}
+DOORS=collections.defaultdict(set)
 for f in sorted(set(files)):
     for l in open(R+f,errors='replace'):
         p=l.rstrip('\n').split('\t')
-        a=p[0].split(',')
-        if len(p)<4 or l.startswith('//') or p[1]!='shop' or a[0]=='-': continue
-        goods=[]
-        for t in p[3].split(',')[1:]:
-            try: i,price=(int(v) for v in t.split(':')[:2])
-            except ValueError: continue
-            if i not in items: continue
-            goods.append([i,price if price>=0 else items[i].get('Buy',0),TYPE.get(items[i].get('Type','Etc'),0)])
-        x,y=int(a[1]),int(a[2])
-        if goods: SHOPS.append([p[2].split('#')[0],a[0],x,y,place(a[0]+' shop',a[0],x,y),goods])
+        if len(p)>3 and not l.startswith('//') and p[1] in ('warp','warp2'):
+            d=p[3].split(',')
+            if len(d)>2: DOORS[p[0].split(',')[0]].add(d[2])
+for town in TOWNS:
+    edge=[town]
+    for depth in range(2):
+        edge=[d for m_ in edge for d in DOORS[m_] if d not in TOWNS and d not in spawn and d not in AREA]
+        for d in edge: AREA[d]=town
+print('areas',len(AREA),'izlude',sorted(k for k,v in AREA.items() if v=='izlude'),'shops there',sum(1 for x in SHOPS if AREA.get(x[1],x[1])=='izlude'))
 REBIRTH=[['Donate 1,285,000z to Metheus Sylphe in the Juno library.',place('Metheus Sylphe','yuno_in02',88,164),'yuno_in02 88,164'],
          ['Read the Book of Ymir beside her.',place('Book of Ymir','yuno_in02',93,207),'yuno_in02 93,207'],
          ['Go to the Heart of Ymir. Store every item and all zeny first, and remove cart, falcon or mount.',place('Heart of Ymir','yuno_in05',49,43),'yuno_in05 49,43'],
          ['In Valhalla, spend all skill points and speak to the Valkyrie.',-1,'valkyrie 48,86']]
 print('shops',len(SHOPS))
-data={'SHOPS':SHOPS,'REBIRTH':REBIRTH,'SPRITES':SPRITES,'VERSION':VERSION,'MAPS':MAPS,'MOBS':MOBS,'SPAWN':SPAWN,'DROPS':DROPS,'JOBS':JOBS,'SRC':SRC,'BOARDS':BOARDS,'GEAR':GEAR,'CARDS':CARDS,'WTYPES':WTYPES}
+for i,v in MOBS.items():
+    mm=mobs[i]
+    v+= [mm.get('Race','Formless'), mm.get('Size','Small'), mm.get('Element','Neutral'), mm.get('ElementLevel',1)]
+MVPS=[]
+for f in sorted(set(files)):
+    for l in open(R+f,errors='replace'):
+        p=l.rstrip('\n').split('\t')
+        if len(p)<4 or l.startswith('//') or p[1]!='boss_monster': continue
+        a=p[3].split(','); m=p[0].split(',')[0]
+        mid=int(a[0]) if a[0].isdigit() else MOBAEG.get(a[0].lower(),0)
+        if mid not in mobs or not okmap(m) or MOBS.get(mid,[0]*6)[5]!=2 or any(x[0]==mid and x[1]==m for x in MVPS): continue
+        d1=int(a[2]) if len(a)>2 else 0; d2=int(a[3]) if len(a)>3 else 0
+        MVPS.append([mid,m,d1//1000,d2//1000,p[2].split(',')[0]])
+print('mvps',len(MVPS))
+# ---- story: the New World arc, in order. Variables, prerequisites and levels as the scripts check them.
+EP1='npc/quests/quests_13_1.txt'; EP3='npc/re/quests/quests_dicastes.txt'
+STORYDEF=[ # episode, title, script, variable, finished at, base level (0 = not stated), needs (index or None), note
+ ('13.1','Onward to the New World',EP1,'ep13_ryu',100,70,None,'Opens the New World.'),
+ ('13.1','New Surroundings',EP1,'ep13_newbs',100,70,0,''),
+ ('13.1',"The Tripartite Union's Feud",EP1,'ep13_1_rhea',100,70,0,''),
+ ('13.1','Report from the New World',EP1,'ep13_1_edq',101,70,0,''),
+ ('13.2','Otherworld Language','npc/quests/quests_13_2.txt','ep13_2_rhea',100,70,3,'Opens once the report questline has started.'),
+ ('13.3','Invitation to El Dicastes',EP3,'ep13_3_invite',6,0,0,'Starts with Guard Aello.'),
+ ('13.3','Secrets of El Dicastes',EP3,'ep13_3_secret',24,0,5,'Listed after the invitation in story order.')]
+STORY=[]
+for ep,title,path,var,done,lv,needs,note in STORYDEF:
+    st=stages(path,var,0)
+    steps={n:[[who,f'{mp} {x},{y}',place(f'{who} (story)',mp,x,y)] for mp,x,y,who,_ in l] for n,l in st.items() if n<done}
+    if 0 not in steps:   # the script starts these outside a numbered branch
+        src=open(R+path,errors='replace').read()
+        if var=='ep13_ryu': who='Recruiter for the Brave'; m_=re.search(r'^(\w+),(\d+),(\d+),\d+\tduplicate\(Recruiter for the Brave_\)',open(R+'npc/re/quests/quests_13_1.txt',errors='replace').read(),re.M)
+        else: who='Inspector Doha'; m_=re.search(r'^(\w+),(\d+),(\d+),\d+\tscript\tInspector Doha',src,re.M)
+        if m_: steps[0]=[[who,f'{m_[1]} {m_[2]},{m_[3]}',place(f'{who} (story)',m_[1],int(m_[2]),int(m_[3]))]]
+    STORY.append({'ep':ep,'title':title,'var':var,'done':done,'level':lv,'needs':needs,'note':note,'steps':steps})
+    print('story',title,'| start',steps.get(0,[['?','?']])[0][:2])
+WARPS=collections.defaultdict(list)
+for f in sorted(set(files)):
+    for l in open(R+f,errors='replace'):
+        p=l.rstrip('\n').split('\t')
+        if len(p)>3 and not l.startswith('//') and p[1] in ('warp','warp2'):
+            a=p[0].split(','); d=p[3].split(',')
+            if a[0]!='-' and len(d)>2: WARPS[a[0]].append([int(a[1]),int(a[2]),d[2]])
+PLACELIST={base:[m,x,y,label] for base,label,m,x,y in PLACES.values()}
+keys_=open(os.environ.get('ROBROWSER','roBrowserLegacy')+'/src/Preferences/ShortCutControls.js',encoding='utf-8',errors='replace').read()
+TAKEN=sorted({('Ctrl+' if c=='true' else '')+('Alt+' if a=='true' else '')+('Shift+' if s_=='true' else '')+(k or k2)
+    for k,k2,a,c,s_ in re.findall(r"init:\s*\{\s*key:\s*KEYS(?:\.(\w+)|\[['\"]?(\w+)['\"]?\]),\s*alt:\s*(\w+),\s*ctrl:\s*(\w+),\s*shift:\s*(\w+)",keys_)})
+print('client shortcuts',len(TAKEN))
+# ---- Eden Group equipment, as npc/re/quests/eden/eden_quests.txt hands it out
+EQ='npc/re/quests/eden/eden_quests.txt'
+def spot(who,x,y,m='moc_para01'): return [who,f'{m} {x},{y}',place(f'{who} (Eden)',m,x,y)]
+boya,michael=spot('Instructor Boya',25,35),spot('Administrator Michael',112,96)
+suv={n:[spot(who,*[int(v) for v in mp.split(' ')[1].split(',')],m=mp.split(' ')[0]) for who,mp in [(w_,f'{m_} {x_},{y_}') for m_,x_,y_,w_,_ in l]] for n,l in stages(EQ,'para_suv01',0).items()}
+EDEN={'join':spot('Secretary Lime Evenor',27,35),'boya':boya,'michael':michael,'steps':suv,
+ 'sets':[{'title':'Eden set I','level':12,'from':0,'claim':11,'items':[15009,2456,2560,5583]},
+         {'title':'Eden set II','level':26,'from':12,'claim':22,'items':[15010,2457,13050]},
+         {'title':'Eden set III','level':40,'from':23,'claim':37,'items':[15011,2458]}],
+ 'more':[{'title':'Instructor Ur missions','level':60,'var':'para_2nd01','spot':spot('Instructor Ur',23,35),'note':'Further Eden missions after the three sets.'},
+         {'title':'Blacksmith Thorn upgrades','level':80,'var':'para_2nd04','spot':spot('Blacksmith Thorn',111,83),'note':'Needs progress with Instructor Romeo first, and materials.'}]}
+print('eden steps',len(suv))
+data={'EDEN':EDEN,'TAKEN':TAKEN,'PLACELIST':PLACELIST,'WARPS':WARPS,'STORY':STORY,'AREA':AREA,'MVPS':MVPS,'SHOPS':SHOPS,'REBIRTH':REBIRTH,'SPRITES':SPRITES,'VERSION':VERSION,'MAPS':MAPS,'MOBS':MOBS,'SPAWN':SPAWN,'DROPS':DROPS,'JOBS':JOBS,'SRC':SRC,'BOARDS':BOARDS,'CARDS':CARDS}
 os.makedirs(ROOT+'client',exist_ok=True)
 open(ROOT+'client/data.js','w').write('// Generated by tools/build.py. Do not edit.\n'+''.join(f'export const {k} = {json.dumps(v,separators=(",",":"))};\n' for k,v in data.items()))
 
@@ -335,10 +442,10 @@ bases=[v[0] for v in sorted(PLACES.values())]
 o=[]; w=o.append
 w(f'// Guide Companion {VERSION} - generated by tools/build.py. Answers Lumi\'s window; writes only its own quests.')
 w('-\tscript\tGuideCompanion\t-1,{\nOnInit:')
-for c,ev in [('guide','Open'),('quest','Jobs'),('level','Level'),('money','Money'),('gear','Gear'),('cards','Cards'),('server','Server'),('lumiinfo','Info'),('lumijob','Job'),('lumitrack','Track'),('lumiclear','Clear')]:
+for c,ev in [('guide','Open'),('quest','Jobs'),('level','Level'),('money','Money'),('gear','Shops'),('cards','Cards'),('server','Server'),('lumiinfo','Info'),('lumijob','Job'),('lumitrack','Track'),('lumiclear','Clear'),('lumiactive','Active'),('lumieden','Eden'),('lumibgm','Bgm'),('music','Music'),('lumiwhere','Where'),('lumimark','Mark'),('lumiwarp','Warp'),('lumistory','Story')]:
     w(f'\tbindatcmd "{c}", strnpcinfo(3) + "::On{ev}", 0, 99;')
 w('\tend;')
-for ev,tab in [('Open','jobs'),('Jobs','jobs'),('Level','level'),('Money','zeny'),('Gear','gear'),('Cards','cards'),('Server','server')]:
+for ev,tab in [('Open','jobs'),('Jobs','jobs'),('Level','level'),('Money','zeny'),('Gear','path'),('Cards','cards'),('Server','server')]:
     w(f'On{ev}:\n\tdispbottom "@@event lumi {tab}";\n\tend;')
 # player state
 w('OnInfo:\n\t.@e = eaclass();\n\t.@n$ = "";')
@@ -357,7 +464,7 @@ w('\t.@o = getskilllv("MC_OVERCHARGE");\n\tif (.@o > 0) .@o = 5 + .@o * 2;')
 w('\t.@d = getskilllv("MC_DISCOUNT");\n\tif (.@d > 0) .@d = 5 + .@d * 2;')
 w('\t.@up = (.@e & EAJL_UPPER) ? 1 : 0;\n\t.@sec = (BaseJob != BaseClass && BaseJob != Job_Novice && !(.@e & EAJL_THIRD)) ? 1 : 0;\n\t.@b$ = "";')
 for n_,nm_ in enumerate(BOARDNPC): w(f'\tif (getnpcid(0, "{nm_}")) .@b$ = .@b$ + "{n_},";')
-fields=['BaseLevel','JobLevel','SkillPoint','.@o','Sex','strcharinfo(3)','.@j$','.@n$','jobname(Class)']+[f'getbattleflag("{f}")' for f in ('item_rate_common','item_rate_heal','item_rate_use','item_rate_equip','item_rate_card','base_exp_rate','job_exp_rate')]+['.@up','.@sec','valkyrie_Q','Zeny','Weight','.@d','.@b$']
+fields=['BaseLevel','JobLevel','SkillPoint','.@o','Sex','strcharinfo(3)','.@j$','.@n$','jobname(Class)']+[f'getbattleflag("{f}")' for f in ('item_rate_common','item_rate_heal','item_rate_use','item_rate_equip','item_rate_card','base_exp_rate','job_exp_rate')]+['.@up','.@sec','valkyrie_Q','Zeny','Weight','.@d','getbattleflag("boss_spawn_delay")','.@b$']
 # two parts: the server cuts a chat line at 255 characters
 w('\tdispbottom "@@reply " + .@atcmd_parameters$[0] + " 1/2 " + '+' + "|" + '.join(fields[:-1])+';')
 w('\tdispbottom "@@reply " + .@atcmd_parameters$[0] + " 2/2 |" + .@b$;\n\tend;')
@@ -368,10 +475,45 @@ for k,(var,st) in STG.items():
 w('\t.@c$ = "";\n\t.@cnt = explode(.@id$, .@atcmd_parameters$[2], ",");' if False else '\t.@c$ = "";\n\texplode(.@id$, .@atcmd_parameters$[2], ",");')
 w('\tfor (.@i = 0; .@i < getarraysize(.@id$); .@i++)\n\t\tif (atoi(.@id$[.@i]) > 0) .@c$ = .@c$ + countitem(atoi(.@id$[.@i])) + ",";')
 w('\tdispbottom "@@reply " + .@atcmd_parameters$[0] + " 1/1 " + .@s + "|" + .@c$;\n\tend;')
+w('OnActive:\n\t.@a$ = "";')
+for k_,(var_,st_) in STG.items():
+    if st_: w(f'\tif ({var_} > 0) .@a$ = .@a$ + "{k_}:" + {var_} + ",";')
+w('\tdispbottom "@@reply " + .@atcmd_parameters$[0] + " 1/1 " + .@a$;\n\tend;')
+w('OnStory:\n\tdispbottom "@@reply " + .@atcmd_parameters$[0] + " 1/1 " + ep13_start + "|" + '+' + "," + '.join(q_[3] for q_ in STORYDEF)+';\n\tend;')
+# music: asks the client to play a track it already has; only the asking player hears it
+w('OnBgm:\n\tif (.@atcmd_numparameters > 1) playBGM .@atcmd_parameters$[1];\n\tdispbottom "@@reply " + .@atcmd_parameters$[0] + " 1/1 ok";\n\tend;')
+w('OnMusic:\n\tdispbottom "@@event lumi music";\n\tend;')
+w('OnEden:')
+slots_=['EQI_ARMOR','EQI_SHOES','EQI_GARMENT','EQI_HEAD_TOP','EQI_HAND_R']
+ids_=[15009,2456,2560,5583,15010,2457,13050,15011,2458]
+w('\tdispbottom "@@reply " + .@atcmd_parameters$[0] + " 1/1 " + ((countitem(6219) + countitem(22508)) > 0) + "|" + para_suv01 + "," + para_2nd01 + "," + para_2nd04 + "|" + '+' + "," + '.join(f'getequipid({s_})' for s_ in slots_)+' + "|" + '+' + "," + '.join(f'countitem({i})' for i in ids_)+';\n\tend;')
+# way-finding that needs no navigation data in the client
+w('OnWhere:\n\tdispbottom "@@reply " + .@atcmd_parameters$[0] + " 1/1 " + strcharinfo(3);\n\tend;')
+w('OnMark:\n\tviewpoint atoi(.@atcmd_parameters$[3]), atoi(.@atcmd_parameters$[1]), atoi(.@atcmd_parameters$[2]), 1, 0xF0C040;\n\tdispbottom "@@reply " + .@atcmd_parameters$[0] + " 1/1 ok";\n\tend;')
+w('OnWarp:\n\t.@m$ = "";\n\tswitch (atoi(.@atcmd_parameters$[1])) {')
+for base_,label_,m_,x_,y_ in sorted(PLACES.values()):
+    w(f'\tcase {base_}: .@m$ = "{m_}"; .@x = {x_}; .@y = {y_}; break;')
+w('''\t}
+\t.@r$ = "no";
+\t// respect the maps' own rules about leaving and arriving
+\tif (.@m$ != "" && Hp > 0 && !getmapflag(strcharinfo(3), mf_nowarp) && !getmapflag(.@m$, mf_nowarpto)) .@r$ = "ok";
+\tdispbottom "@@reply " + .@atcmd_parameters$[0] + " 1/1 " + .@r$;
+\tif (.@r$ == "ok") warp .@m$, .@x, .@y;
+\tend;''')
 # tracking: a fresh id each time, so a quest hidden in the tracker comes back
 w(f'''OnTrack:
 	.@base = atoi(.@atcmd_parameters$[1]);
 	.@r$ = "no";
+	freeloop(1);
+	if (.@atcmd_numparameters > 2) {{
+		explode(.@old$, .@atcmd_parameters$[2], ",");
+		for (.@k = 0; .@k < getarraysize(.@old$); .@k++) {{
+			.@o = atoi(.@old$[.@k]);
+			if (.@o < 7300000 || .@o % 10 != 0 || .@o == .@base) continue;
+			for (.@i = 0; .@i < {VARIANTS}; .@i++)
+				if (checkquest(.@o + .@i) != -1) erasequest .@o + .@i;
+		}}
+	}}
 	if (.@base >= 7300000 && .@base < 7600000 && .@base % 10 == 0) {{
 		.@r$ = "added";
 		for (.@i = 0; .@i < {VARIANTS}; .@i++)
